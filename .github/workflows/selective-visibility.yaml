@@ -28,4 +28,5 @@ jobs:
           python-version: '3.13'
       - run: pip install poetry==2.3.3
       - run: poetry install --no-interaction
+      - run: poetry run python -m unittest discover -s tests/visibility_usersync -v
       - run: mkdir -p /tmp/visibility-metrics && poetry run pytest tests/data/test_indexd_visibility.py tests/data/test_indexed_file.py

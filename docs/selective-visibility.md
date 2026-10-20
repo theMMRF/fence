@@ -21,6 +21,14 @@ GUID: the trusted service lookup deliberately allows that case. Restricted
 records denied that check return a generic 404. Delete denials are also masked.
 No endpoint, SDK download contract, or URL signer has been replaced.
 
+Usersync accepts the new `indexd/read-metadata` role action even with gen3users
+1.1.1, whose stock validator has a fixed method list. A validation-only copy uses
+the existing `read` spelling for that exact service/action; the original YAML
+and the grants sent to Arborist retain `read-metadata`. Other methods, services,
+references and the stock broad-role security checks remain unchanged. This is
+also accepted before enabling enforcement, so visibility grants can be synced
+before the coordinated rollout. Rebuild the Fence image before syncing the new YAML.
+
 This patch retains the source of the dev **2026.10** Fence image, verified from
 its linux/amd64 OCI label: `9c5a51155450768fc32cb89c88dd2aea9eddc0f3`
 (application version 13.3.0). Its review base is `mmrf/2026.10` in the MMRF fork.

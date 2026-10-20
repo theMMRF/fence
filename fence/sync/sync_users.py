@@ -24,7 +24,7 @@ import paramiko
 from cdislogging import get_logger
 from email_validator import validate_email, EmailNotValidError
 from gen3authz.client.arborist.errors import ArboristError, ArboristTimeoutError
-from gen3users.validation import validate_user_yaml
+from fence.sync.validation import validate_user_yaml
 from paramiko.proxy import ProxyCommand
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import func
