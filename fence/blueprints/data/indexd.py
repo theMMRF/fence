@@ -494,6 +494,7 @@ class BlankIndex(object):
                 self.logger.info(f"Record with {self.guid} id found in Indexd.")
                 return document
             else:
+                raise_for_indexd_read_error(indexd_response)
                 raise NotFound(f"No indexed document found with id {self.guid}")
 
         return self._create_blank_record()
