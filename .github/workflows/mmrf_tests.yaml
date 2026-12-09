@@ -1,0 +1,30 @@
+name: MMRF tests
+on:
+  pull_request:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.repository_owner == 'theMMRF'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:13
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      PROMETHEUS_MULTIPROC_DIR: /tmp/fence-metrics
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.13'
+      - run: pip install poetry==2.3.3
+      - run: poetry install --no-interaction
+      - run: mkdir -p "$PROMETHEUS_MULTIPROC_DIR" && poetry run pytest -q tests/data tests/test_drs.py tests/ga4gh

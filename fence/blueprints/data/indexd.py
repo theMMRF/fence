@@ -63,6 +63,26 @@ from ...models import AssumeRoleCacheGCP
 
 logger = get_logger(__name__)
 
+
+def indexd_read_headers():
+    """
+    Forward the caller's bearer token on IndexD record reads. When IndexD hides
+    records the caller can't read, a hidden file then gets the same 404 as a
+    missing one. Without a token, IndexD answers as for an anonymous caller.
+    """
+    if not flask.has_request_context():
+        return {}
+    header = flask.request.headers.get("Authorization", "")
+    if header.lower().startswith("bearer "):
+        return {"Authorization": header}
+    return {}
+
+
+def raise_for_indexd_read_error(res):
+    """IndexD rejected the forwarded token: report it as the caller's 401."""
+    if res.status_code == 401:
+        raise Unauthorized("token rejected by indexd")
+
 ACTION_DICT = {
     "s3": {"upload": "PUT", "download": "GET"},
     "gs": {"upload": "PUT", "download": "GET"},
@@ -468,12 +488,13 @@ class BlankIndex(object):
 
         if self.guid:
             index_url = self.indexd.rstrip("/") + "/index/" + self.guid
-            indexd_response = requests.get(index_url)
+            indexd_response = requests.get(index_url, headers=indexd_read_headers())
             if indexd_response.status_code == 200:
                 document = indexd_response.json()
                 self.logger.info(f"Record with {self.guid} id found in Indexd.")
                 return document
             else:
+                raise_for_indexd_read_error(indexd_response)
                 raise NotFound(f"No indexed document found with id {self.guid}")
 
         return self._create_blank_record()
@@ -651,7 +672,7 @@ class BulkIndexedFiles(object):
 
         index_dict = {}
         try:
-            res = requests.post(url, json=self.guids)
+            res = requests.post(url, json=self.guids, headers=indexd_read_headers())
         except Exception as e:
             logger.error(f"Failed to reach indexd at {url}: {e}")
             raise UnavailableError("Fail to reach id service to find data location")
@@ -669,6 +690,7 @@ class BulkIndexedFiles(object):
                 logger.error(f"Invalid response from indexd: {e}")
                 raise InternalError("Internal error from indexd")
         else:
+            raise_for_indexd_read_error(res)
             raise UnavailableError(res.text)
 
     def get_signed_urls(
@@ -910,7 +932,7 @@ class IndexedFile(object):
         indexd_server = config.get("INDEXD") or config["BASE_URL"] + "/index"
         url = indexd_server + "/index/"
         try:
-            res = requests.get(url + self.file_id)
+            res = requests.get(url + self.file_id, headers=indexd_read_headers())
         except Exception as e:
             logger.error(
                 "failed to reach indexd at {0}: {1}".format(url + self.file_id, e)
@@ -946,6 +968,7 @@ class IndexedFile(object):
             )
             raise NotFound("No indexed document found with id {}".format(self.file_id))
         else:
+            raise_for_indexd_read_error(res)
             raise UnavailableError(res.text)
 
     @cached_property
@@ -1249,7 +1272,7 @@ class BulkIndexedRecords(object):
 
         try:
             logger.debug(f"posting {url} with data:{self.guids}")
-            res = requests.post(url, json=self.guids)
+            res = requests.post(url, json=self.guids, headers=indexd_read_headers())
         except Exception as exc:
             logger.error(f"failed to reach indexd at {url}: {exc}")
             raise UnavailableError("Fail to reach id service to find data location")
@@ -1266,6 +1289,7 @@ class BulkIndexedRecords(object):
             logger.error(message)
             raise NotFound(message)
         else:
+            raise_for_indexd_read_error(res)
             raise UnavailableError(res.text)
 
         records = {}
