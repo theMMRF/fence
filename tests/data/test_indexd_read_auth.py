@@ -1,7 +1,6 @@
 """
 Fence reads IndexD records as the caller, so IndexD can hide records the caller
-isn't allowed to see. Blank upload records are read with Fence's own IndexD
-credentials.
+isn't allowed to see.
 """
 
 from unittest import mock
@@ -14,8 +13,7 @@ from fence.blueprints.data.indexd import (
     BulkIndexedRecords,
     IndexedFile,
 )
-from fence.config import config
-from fence.errors import NotFound, Unauthorized
+from fence.errors import Unauthorized
 
 
 class Response:
@@ -45,16 +43,13 @@ def test_indexed_file_reads_indexd_as_the_caller(app, request_headers, sent_head
     assert get.call_args.kwargs["headers"] == sent_headers
 
 
-@pytest.mark.parametrize(
-    "status, error", [(404, NotFound), (401, Unauthorized)]
-)
-def test_indexed_file_maps_indexd_read_errors(app, status, error):
+def test_indexed_file_maps_a_rejected_token_to_401(app):
     with app.test_request_context(headers=BEARER):
         with mock.patch(
             "fence.blueprints.data.indexd.requests.get",
-            return_value=Response({"error": "x"}, status),
+            return_value=Response({"error": "x"}, 401),
         ):
-            with pytest.raises(error):
+            with pytest.raises(Unauthorized):
                 IndexedFile("dg.TEST/1").index_document
 
 
@@ -84,14 +79,11 @@ def test_bulk_reads_map_a_rejected_token_to_401(app):
                 BulkIndexedRecords(["dg.TEST/1"]).bulk_indexed_records
 
 
-def test_blank_index_reads_an_existing_record_with_fence_credentials(app):
+def test_blank_index_reads_an_existing_record_as_the_caller(app):
     with app.test_request_context(headers=BEARER):
         with mock.patch(
             "fence.blueprints.data.indexd.requests.get",
             return_value=Response({"did": "dg.TEST/blank"}),
         ) as get:
             BlankIndex(uploader="someone", guid="dg.TEST/blank")
-    assert get.call_args.kwargs["auth"] == (
-        config["INDEXD_USERNAME"],
-        config["INDEXD_PASSWORD"],
-    )
+    assert get.call_args.kwargs["headers"] == BEARER

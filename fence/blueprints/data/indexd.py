@@ -493,10 +493,7 @@ class BlankIndex(object):
 
         if self.guid:
             index_url = self.indexd.rstrip("/") + "/index/" + self.guid
-            auth = None
-            if config.get("INDEXD_USERNAME") and config.get("INDEXD_PASSWORD"):
-                auth = (config["INDEXD_USERNAME"], config["INDEXD_PASSWORD"])
-            indexd_response = requests.get(index_url, auth=auth)
+            indexd_response = requests.get(index_url, headers=indexd_read_headers())
             if indexd_response.status_code == 200:
                 document = indexd_response.json()
                 self.logger.info(f"Record with {self.guid} id found in Indexd.")
