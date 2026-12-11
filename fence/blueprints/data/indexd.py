@@ -83,6 +83,38 @@ def raise_for_indexd_read_error(res):
     if res.status_code == 401:
         raise Unauthorized("token rejected by indexd")
 
+
+def callers_own_blank_record(index_url):
+    """
+    IndexD hides records without authz from restricted callers, including a blank
+    record the caller uploaded and that is not mapped yet. Fence still lets that
+    uploader upload, download or delete it (the uploader checks). Read the record
+    with Fence's IndexD credentials and return it only if it has no authz and
+    names the caller as its uploader. Any other record stays hidden.
+    """
+    credentials = (config.get("INDEXD_USERNAME"), config.get("INDEXD_PASSWORD"))
+    if not all(credentials):
+        return None
+    try:
+        caller = current_token["context"]["user"]["name"]
+    except (KeyError, TypeError, RuntimeError):
+        return None
+    if not caller:
+        return None
+    try:
+        response = requests.get(index_url, auth=credentials)
+        document = response.json() if response.status_code == 200 else None
+    except Exception as e:
+        logger.warning(f"Failed to read {index_url} from indexd: {e}")
+        return None
+    if not isinstance(document, dict):
+        return None
+    if document.get("authz") or document.get("uploader") != caller:
+        return None
+    logger.info(f"Found the caller's own blank record at {index_url}.")
+    return document
+
+
 ACTION_DICT = {
     "s3": {"upload": "PUT", "download": "GET"},
     "gs": {"upload": "PUT", "download": "GET"},
@@ -498,9 +530,12 @@ class BlankIndex(object):
                 document = indexd_response.json()
                 self.logger.info(f"Record with {self.guid} id found in Indexd.")
                 return document
-            else:
-                raise_for_indexd_read_error(indexd_response)
-                raise NotFound(f"No indexed document found with id {self.guid}")
+            raise_for_indexd_read_error(indexd_response)
+            if indexd_response.status_code == 404:
+                document = callers_own_blank_record(index_url)
+                if document:
+                    return document
+            raise NotFound(f"No indexed document found with id {self.guid}")
 
         return self._create_blank_record()
 
@@ -966,6 +1001,10 @@ class IndexedFile(object):
                 )
                 raise InternalError("internal error from indexd: {}".format(e))
         elif res.status_code == 404:
+            document = callers_own_blank_record(url + self.file_id)
+            if document:
+                self.file_id = document.get("did") or self.file_id
+                return document
             logger.error(
                 "Not Found. indexd could not find {}: {}".format(
                     url + self.file_id, res.text
